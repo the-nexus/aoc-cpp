@@ -155,3 +155,135 @@ namespace aoc::challenges
         }
     };
 }
+
+
+
+// #pragma once
+
+// #include "challenges/Challenge.hpp"
+
+// #include <optional>
+// #include <vector>
+
+// namespace aoc::challenges
+// {
+//     class Challenge_2026_4 final : public Challenge<2026, 4>
+//     {
+//         using Super = Challenge<2026, 4>;
+
+//     public:
+//         Challenge_2026_4(std::vector<std::string>&& inputLines)
+//             : Super(std::move(inputLines))
+//         {}
+
+//         void RunPartOne(std::ostream& outAnswer) override
+//         {
+//             std::vector<char> instructions;
+//             size_t totalInstructions = 0;
+
+//             for (const std::string& barcode : GetInputLines())
+//             {
+//                 FindInstructions(barcode, instructions);
+//                 totalInstructions += instructions.size();
+//             }
+
+//             outAnswer << totalInstructions;
+//         }
+
+//         void RunPartTwo(std::ostream& outAnswer) override
+//         {
+//             outAnswer << 0;
+//         }
+
+//     private:
+//         static void FindInstructions(const std::string& barcode, std::vector<char>& instructions)
+//         {
+//             static constexpr std::array<char, 7> tokens = { '?', 'r', 'o', 'y', 'g', 'b', 'v' };
+
+//             instructions.clear();
+//             instructions.reserve(barcode.size());
+//             instructions.push_back('?');
+
+//             size_t startIndex = 0;
+//             for (; startIndex < barcode.size(); ++startIndex)
+//             {
+//                 if (barcode[startIndex] != '?')
+//                 {
+//                     break;
+//                 }
+//             }
+
+//             if (startIndex >= barcode.size())
+//             {
+//                 // Barcode is only composed of wildcards
+//                 return;
+//             }
+
+//             instructions[0] = barcode[startIndex];
+
+//             for (size_t currentIndex = startIndex + 1; currentIndex < barcode.size(); ++currentIndex)
+//             {
+//                 if (barcode[currentIndex] == '?')
+//                 {
+//                     continue;
+//                 }
+
+//                 while (!TryFill(barcode, instructions, startIndex, currentIndex))
+//                 {
+//                     instructions.push_back('?');
+//                 }
+//             }
+//         }
+
+//         static bool Matches(const std::string& barcode, const std::vector<char>& instructions, const size_t startIndex, const size_t endIndex)
+//         {
+//             size_t instructionIndex = 0;
+//             for (size_t currentIndex = startIndex; currentIndex <= endIndex; ++currentIndex, ++instructionIndex)
+//             {
+//                 const char token = barcode[currentIndex];
+//                 const char instruction = instructions[instructionIndex % instructions.size()];
+
+//                 if (token == '?' || instruction == '?' || token == instruction)
+//                 {
+//                     continue;
+//                 }
+
+//                 return false;
+//             }
+
+//             return true;
+//         }
+
+//         static bool TryFill(const std::string& barcode, std::vector<char>& instructions, const size_t startIndex, const size_t endIndex)
+//         {
+//             if (!Matches(barcode, instructions, startIndex, endIndex))
+//             {
+//                 return false;
+//             }
+
+//             std::vector<char> newInstructions = instructions;
+//             size_t instructionIndex = 0;
+//             for (size_t currentIndex = startIndex; currentIndex <= endIndex; ++currentIndex, ++instructionIndex)
+//             {
+//                 const char token = barcode[currentIndex];
+//                 char& instruction = instructions[instructionIndex % instructions.size()];
+
+//                 if (instruction == token)
+//                 {
+//                     continue;
+//                 }
+
+//                 if (instruction == '?')
+//                 {
+//                     instruction = token;
+//                 }
+//                 else if (token != '?')
+//                 {
+//                     return false;
+//                 }
+//             }
+
+//             return true;
+//         }
+//     };
+// }
