@@ -24,7 +24,7 @@ namespace aoc::core
         const T& ReadAt(size_t const line, size_t const column) const { return m_data[line][column]; }
 
         T& WriteAt(Vector2<size_t> const& position) { return m_data[position[0]][position[1]]; }
-        T& WriteAt(size_t const x, size_t const y) { return m_data[x][y]; }
+        T& WriteAt(size_t const line, size_t const column) { return m_data[line][column]; }
 
         void Resize(Vector2<size_t> const& dimensions) { Resize(dimensions[0], dimensions[1]); }
         void Resize(size_t const lineCount, size_t const columnCount)
