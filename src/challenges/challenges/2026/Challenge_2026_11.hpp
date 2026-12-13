@@ -4,6 +4,7 @@
 #include "challenges/Challenge.hpp"
 
 #include <optional>
+#include <unordered_set>
 
 #include "core/manip/StringSplitter.hpp"
 
@@ -13,7 +14,6 @@ namespace aoc::challenges
     {
         using Super = Challenge<2026, 11>;
         using IntegerType = long long;
-        using IntegerRange = std::pair<IntegerType, IntegerType>;
 
         struct Condition
         {
@@ -46,16 +46,10 @@ namespace aoc::challenges
             std::vector<Operation> operations;
             ReadInput(operations);
 
-            std::vector<IntegerRange> ranges;
-            ReverseEvaluate(operations, 2026, ranges);
+            std::unordered_set<IntegerType> inputs;
+            ReverseEvaluate(operations, 2026, inputs);
 
-            size_t inputCount = 0;
-            for (const IntegerRange& range : ranges)
-            {
-                inputCount += (range.second - range.first) + 1;
-            }
-
-            outAnswer << inputCount;
+            outAnswer << inputs.size();
         }
 
     private:
@@ -116,125 +110,47 @@ namespace aoc::challenges
             return acc;
         }
 
-        static void ReverseEvaluate(const std::vector<Operation>& operations, const IntegerType result, std::vector<IntegerRange>& outRanges)
+        static void ReverseEvaluate(const std::vector<Operation>& operations, const IntegerType result, std::unordered_set<IntegerType>& outInputs)
         {
-            std::vector<IntegerRange> newRanges;
-            std::vector<IntegerRange> ranges;
-            ranges.reserve(operations.size() * operations.size());
-            ranges.emplace_back(result, result);
+            const size_t capacity = operations.size() * operations.size() * operations.size();
+            outInputs.reserve(capacity);
+            outInputs.emplace(result);
 
-            for (auto it = std::crbegin(operations); it != std::crend(operations); ++it)
+            std::unordered_set<IntegerType> newInputs;
+            newInputs.reserve(capacity);
+
+            for (size_t i = operations.size(); i > 0; --i)
             {
-                const Operation& operation = *it;
-                newRanges.reserve(ranges.size() * 2);
+                newInputs.reserve(outInputs.size());
 
-                for (IntegerRange& range : ranges)
+                const Operation& operation = operations[i - 1];
+                for (const IntegerType& result : outInputs)
                 {
-                    const std::optional<IntegerRange> newRange = ReverseEvaluate(operation, range);
-                    if (newRange.has_value())
+                    const IntegerType input = operation._isAdd ? result - operation._value : operation._value - result;
+
+                    if (!operation._condition.has_value())
                     {
-                        ranges.push_back(newRange.value());
+                        newInputs.emplace(input);
+                        continue;
+                    }
+
+                    const Condition& condition = operation._condition.value();
+                    if (condition._isGreater ? input > condition._value : input < condition._value)
+                    {
+                        newInputs.emplace(input);
+                    }
+
+                    if (condition._isGreater ? result <= condition._value : result >= condition._value)
+                    {
+                        newInputs.emplace(result);
                     }
                 }
 
-                for (const IntegerRange& newRange : newRanges)
-                {
-                    ranges.push_back(newRange);
-                }
+                std::swap(newInputs, outInputs);
+                newInputs.clear();
 
-                newRanges.clear();
+                //std::cout << i << " : " << outInputs.size() << std::endl;
             }
-
-            MergeRanges(outRanges);
-        }
-
-        static std::optional<IntegerRange> ReverseEvaluate(const Operation& operation, IntegerRange& range)
-        {
-            IntegerRange newRange = range;
-            if (operation._isAdd)
-            {
-                newRange.first = newRange.first - operation._value;
-                newRange.second = newRange.second - operation._value;
-            }
-            else
-            {
-                newRange.first = operation._value - newRange.first;
-                newRange.second = operation._value - newRange.second;
-            }
-
-            if (!operation._condition.has_value())
-            {
-                range = newRange;
-                return std::nullopt;
-            }
-
-            const Condition& condition = operation._condition.value();
-            if (condition._isGreater)
-            {
-                if (newRange.first > condition._value && newRange.second > condition._value)
-                {
-                    range = newRange;
-                    return std::nullopt;
-                }
-
-                if (newRange.first <= condition._value && newRange.second <= condition._value)
-                {
-                    return std::nullopt;
-                }
-
-                const IntegerType delta = newRange.second - condition._value;
-                newRange.first = condition._value + 1;
-                range.second -= delta;
-            }
-            else
-            {
-                if (newRange.first < condition._value && newRange.second < condition._value)
-                {
-                    range = newRange;
-                    return std::nullopt;
-                }
-
-                if (newRange.first >= condition._value && newRange.second >= condition._value)
-                {
-                    return std::nullopt;
-                }
-
-                const IntegerType delta = condition._value - newRange.first;
-                newRange.second = condition._value - 1;
-                range.first += delta;
-            }
-
-            return std::make_optional<IntegerRange>(newRange);
-        }
-
-        static void MergeRanges(std::vector<IntegerRange>& ranges)
-        {
-            size_t previousRangeCount = 0;
-            do
-            {
-                previousRangeCount = ranges.size();
-
-                for (size_t i = 1; i < ranges.size(); ++i)
-                {
-                    for (size_t j = i; j < ranges.size(); ++j)
-                    {
-                        IntegerRange& lhs = ranges[i - 1];
-                        const IntegerRange& rhs = ranges[j];
-
-                        if ((lhs.first <= lhs.first && lhs.second >= lhs.first) ||
-                            (lhs.first <= rhs.second && lhs.second >= rhs.second))
-                        {
-                            lhs.first = lhs.first < rhs.first ? lhs.first : rhs.first;
-                            lhs.second = lhs.second > rhs.second ? lhs.second : rhs.second;
-
-                            std::swap(ranges[j], ranges.back());
-                            ranges.pop_back();
-                            --j; // Rewind to redo this index
-                        }
-                    }
-                }
-            }
-            while (ranges.size() < previousRangeCount);
         }
     };
 }
