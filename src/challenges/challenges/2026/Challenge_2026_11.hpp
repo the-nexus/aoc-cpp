@@ -3,6 +3,7 @@
 
 #include "challenges/Challenge.hpp"
 
+#include <deque>
 #include <optional>
 #include <unordered_set>
 
@@ -36,7 +37,7 @@ namespace aoc::challenges
         void RunPartOne(std::ostream& outAnswer) override
         {
             std::vector<Operation> operations;
-            ReadInput(operations);
+            ReadOperations(operations);
 
             outAnswer << Evaluate(operations, 2026);
         }
@@ -44,26 +45,26 @@ namespace aoc::challenges
         void RunPartTwo(std::ostream& outAnswer) override
         {
             std::vector<Operation> operations;
-            ReadInput(operations);
+            ReadOperations(operations);
 
             std::unordered_set<IntegerType> inputs;
             ReverseEvaluate(operations, 2026, inputs);
-
             outAnswer << inputs.size();
+
+            //outAnswer << ReverseEvaluateRecursive(operations, 2026, operations.size());
         }
 
     private:
-        void ReadInput(std::vector<Operation>& outOperations) const
+        void ReadOperations(std::vector<Operation>& outOperations) const
         {
             const std::vector<std::string>& inputLines = GetInputLines();
-            outOperations.reserve(inputLines.size());
-
+            std::deque<Operation> operations;
             std::vector<std::string> inputArgs;
             inputArgs.reserve(9);
 
             for (const std::string& inputLine : inputLines)
             {
-                Operation& op = outOperations.emplace_back();
+                Operation& op = operations.emplace_back();
 
                 inputArgs.clear();
                 core::StringSplitter::SplitString(inputLine, ' ', inputArgs);
@@ -85,6 +86,52 @@ namespace aoc::challenges
                     op._condition->_value = std::stoll(inputArgs[8]);
                     op._condition->_isGreater = inputArgs[7][0] == '>';
                 }
+            }
+
+            // Compact operations
+            outOperations.reserve(operations.size());
+            outOperations.push_back(operations.front());
+            operations.pop_front();
+
+            while (!operations.empty())
+            {
+                Operation& backOperation = outOperations.back();
+                Operation& nextOperation = operations.front();
+                if (backOperation._condition.has_value() || nextOperation._condition.has_value())
+                {
+                    outOperations.push_back(nextOperation);
+                    operations.pop_front();
+                    continue;
+                }
+
+                if (nextOperation._isAdd)
+                {
+                    if (backOperation._isAdd)
+                    {
+                        backOperation._isAdd = true;
+                        backOperation._value = nextOperation._value + backOperation._value;
+                    }
+                    else
+                    {
+                        backOperation._isAdd = false;
+                        backOperation._value = nextOperation._value + backOperation._value;
+                    }
+                }
+                else
+                {
+                    if (backOperation._isAdd)
+                    {
+                        backOperation._isAdd = false;
+                        backOperation._value = nextOperation._value - backOperation._value;
+                    }
+                    else
+                    {
+                        backOperation._isAdd = true;
+                        backOperation._value = nextOperation._value - backOperation._value;
+                    }
+                }
+
+                operations.pop_front();
             }
         }
 
@@ -112,45 +159,81 @@ namespace aoc::challenges
 
         static void ReverseEvaluate(const std::vector<Operation>& operations, const IntegerType result, std::unordered_set<IntegerType>& outInputs)
         {
-            const size_t capacity = operations.size() * operations.size() * operations.size();
-            outInputs.reserve(capacity);
-            outInputs.emplace(result);
-
-            std::unordered_set<IntegerType> newInputs;
-            newInputs.reserve(capacity);
+            std::deque<IntegerType> outputs;
+            std::deque<IntegerType> inputs;
+            inputs.push_back(result);
 
             for (size_t i = operations.size(); i > 0; --i)
             {
-                newInputs.reserve(outInputs.size());
+                std::swap(inputs, outputs);
+                inputs.clear();
+                
+                std::cout << i << " : " << outputs.size() << std::endl;
 
                 const Operation& operation = operations[i - 1];
-                for (const IntegerType& result : outInputs)
+                while (!outputs.empty())
                 {
-                    const IntegerType input = operation._isAdd ? result - operation._value : operation._value - result;
+                    const IntegerType output = outputs.front();
+                    outputs.pop_front();
+
+                    const IntegerType input = operation._isAdd ? output - operation._value : operation._value - output;
 
                     if (!operation._condition.has_value())
                     {
-                        newInputs.emplace(input);
+                        inputs.push_back(input);
                         continue;
                     }
 
                     const Condition& condition = operation._condition.value();
                     if (condition._isGreater ? input > condition._value : input < condition._value)
                     {
-                        newInputs.emplace(input);
+                        inputs.push_back(input);
                     }
 
-                    if (condition._isGreater ? result <= condition._value : result >= condition._value)
+                    if (condition._isGreater ? output <= condition._value : output >= condition._value)
                     {
-                        newInputs.emplace(result);
+                        inputs.push_back(output);
                     }
                 }
-
-                std::swap(newInputs, outInputs);
-                newInputs.clear();
-
-                //std::cout << i << " : " << outInputs.size() << std::endl;
             }
+
+            outInputs.reserve(inputs.size());
+            while (!inputs.empty())
+            {
+                outInputs.emplace(inputs.front());
+                inputs.pop_front();
+            }
+        }
+
+        static size_t ReverseEvaluateRecursive(const std::vector<Operation>& operations, const IntegerType result, const size_t operationIndex)
+        {
+            if (operationIndex == 0)
+            {
+                return 1;
+            }
+
+            const Operation& operation = operations[operationIndex - 1];
+            const IntegerType input = operation._isAdd ? result - operation._value : operation._value - result;
+
+            if (!operation._condition.has_value())
+            {
+                return ReverseEvaluateRecursive(operations, input, operationIndex - 1);
+            }
+
+            size_t inputCount = 0;
+            const Condition& condition = operation._condition.value();
+
+            if (condition._isGreater ? input > condition._value : input < condition._value)
+            {
+                inputCount += ReverseEvaluateRecursive(operations, input, operationIndex - 1);
+            }
+
+            if (condition._isGreater ? result <= condition._value : result >= condition._value)
+            {
+                inputCount += ReverseEvaluateRecursive(operations, result, operationIndex - 1);
+            }
+
+            return inputCount;
         }
     };
 }
