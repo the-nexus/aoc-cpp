@@ -14,20 +14,25 @@ namespace aoc::challenges
     {
         using Super = Challenge<2026, 7>;
 
-        enum class LocationType
+        enum class LocationRuleType
         {
-            Fixed,
             Relative,
             Between
+        };
+
+        struct LocationRule
+        {
+            std::pair<size_t, size_t> _relativeIds = { 0, 0 };
+            core::Vector2<int> _offset = { 0, 0 };
+            LocationRuleType _type = LocationRuleType::Relative;
         };
 
         struct Location
         {
             std::string _label = "";
-            std::pair<size_t, size_t> _relativeIds = { 0, 0 };
+            std::vector<LocationRule> _rules;
+            std::optional<core::Vector2<int>> _position;
             size_t _id = 0;
-            core::Vector2<int> _position = { 0, 0 };
-            LocationType _type = LocationType::Fixed;
         };
 
     public:
@@ -37,114 +42,225 @@ namespace aoc::challenges
 
         void RunPartOne(std::ostream& outAnswer) override
         {
-            std::unordered_map<size_t, Location> locations;
-            ReadInput(locations);
-
-            const size_t shovelId = std::hash<std::string>()("SHOVEL");
-            auto it = locations.find(shovelId);
-            if (it == std::end(locations))
+            static constexpr std::string label = "SHOVEL";
+            const std::optional<core::Vector2<int>> position = FindLocationPosition(label);
+            if (!position.has_value())
             {
-                outAnswer << "Could not find 'SHOVEL' location";
+                outAnswer << "Could not find location \"" << label << "\"";
                 return;
             }
 
-            Location& shovelLocation = it->second;
-            ResolveLocation(locations, shovelLocation);
-
-            outAnswer << shovelLocation._position[0] << "," << shovelLocation._position[1];
+            outAnswer << position.value()[0] << "," << position.value()[1];
         }
 
         void RunPartTwo(std::ostream& outAnswer) override
         {
-            std::unordered_map<size_t, Location> locations;
-            ReadInput(locations);
-
-            const size_t targetId = std::hash<std::string>()("X");
-            auto it = locations.find(targetId);
-            if (it == std::end(locations))
+            static constexpr std::string label = "X";
+            const std::optional<core::Vector2<int>> position = FindLocationPosition(label);
+            if (!position.has_value())
             {
-                outAnswer << "Could not find 'X' location";
+                outAnswer << "Could not find location \"" << label << "\"";
                 return;
             }
 
-            Location& targetLocation = it->second;
-            ResolveLocation(locations, targetLocation);
-
-            outAnswer << targetLocation._position[0] << "," << targetLocation._position[1];
+            outAnswer << position.value()[0] << "," << position.value()[1];
         }
 
     private:
-        void ReadInput(std::unordered_map<size_t, Location>& outLocations)
+        std::optional<core::Vector2<int>> FindLocationPosition(const std::string& label) const
+        {
+            std::unordered_map<size_t, Location> locations;
+            ReadInput(locations);
+
+            Location& location = GetOrCreateLocation(locations, label);
+
+            std::unordered_set<size_t> implicatedIds;
+            if (!ResolveLocation(locations, location, implicatedIds))
+            {
+                return std::nullopt;
+            }
+
+            return location._position;
+        }
+
+        void ReadInput(std::unordered_map<size_t, Location>& outLocations) const
         {
             const std::vector<std::string>& inputLines = GetInputLines();
             outLocations.reserve(inputLines.size());
 
-            std::hash<std::string> stringHasher;
             std::vector<std::string> inputArgs;
             inputArgs.reserve(6);
 
             for (const std::string& inputLine : inputLines)
             {
                 core::StringSplitter::SplitString(inputLine, ' ', inputArgs);
-                const size_t id = stringHasher(inputArgs[0]);
 
-                auto [it, hasEmplaced] = outLocations.emplace(id, Location {});
-                Location& newLocation = it->second;
-                newLocation._id = id;
-                newLocation._label = inputArgs[0];
+                Location& location = GetOrCreateLocation(outLocations, inputArgs[0]);
 
                 if (inputArgs[2][0] == 'a')
                 {
-                    newLocation._type = LocationType::Fixed;
-
+                    // No need to create any rule, just set the position directly since it is known
                     const size_t splitterIndex = inputArgs[3].find_first_of(',');
-                    newLocation._position[0] = std::stoi(inputArgs[3].substr(0, splitterIndex));
-                    newLocation._position[1] = std::stoi(inputArgs[3].substr(splitterIndex + 1));
+                    location._position = std::make_optional<core::Vector2<int>>
+                    (
+                        std::stoi(inputArgs[3].substr(0, splitterIndex)),
+                        std::stoi(inputArgs[3].substr(splitterIndex + 1))
+                    );
                 }
                 else if (inputArgs[2][0] == 'b')
                 {
-                    newLocation._type = LocationType::Between;
+                    LocationRule& rule = location._rules.emplace_back();
+                    rule._type = LocationRuleType::Between;
 
-                    newLocation._relativeIds.first = stringHasher(inputArgs[3]);
-                    newLocation._relativeIds.second = stringHasher(inputArgs[5]);
+                    rule._relativeIds.first = GetOrCreateLocation(outLocations, inputArgs[3])._id;
+                    rule._relativeIds.second = GetOrCreateLocation(outLocations, inputArgs[5])._id;
                 }
                 else
                 {
-                    newLocation._type = LocationType::Relative;
+                    LocationRule& rule = location._rules.emplace_back();
+                    rule._type = LocationRuleType::Relative;
+
+                    rule._relativeIds.first = GetOrCreateLocation(outLocations, inputArgs[4])._id;
 
                     const size_t splitterIndex = inputArgs[2].find_first_of(',');
-                    newLocation._position[0] = std::stoi(inputArgs[2].substr(0, splitterIndex));
-                    newLocation._position[1] = std::stoi(inputArgs[2].substr(splitterIndex + 1));
-
-                    newLocation._relativeIds.first = stringHasher(inputArgs[4]);
+                    rule._offset[0] = std::stoi(inputArgs[2].substr(0, splitterIndex));
+                    rule._offset[1] = std::stoi(inputArgs[2].substr(splitterIndex + 1));
                 }
 
                 inputArgs.clear();
             }
         }
 
-        static void ResolveLocation(std::unordered_map<size_t, Location>& locations, Location& locationToResolve)
+        static Location& GetOrCreateLocation(std::unordered_map<size_t, Location>& locations, const std::string& label)
         {
-            if (locationToResolve._type == LocationType::Relative)
+            const std::hash<std::string> stringHasher;
+            const size_t id = stringHasher(label);
+
+            auto [it, hasEmplaced] = locations.try_emplace(id);
+            if (hasEmplaced)
             {
-                Location& relativeLocation = locations[locationToResolve._relativeIds.first];
-                ResolveLocation(locations, relativeLocation);
-
-                locationToResolve._position += relativeLocation._position;
-                locationToResolve._type = LocationType::Fixed;
+                Location& location = it->second;
+                location._id = id;
+                location._label = label;
             }
-            else if (locationToResolve._type == LocationType::Between)
+
+            return it->second;
+        }
+
+        static bool ResolveLocation(std::unordered_map<size_t, Location>& locations, Location& locationToResolve, std::unordered_set<size_t>& implicatedIds)
+        {
+            if (locationToResolve._position.has_value())
             {
-
-                Location& relativeLocationA = locations[locationToResolve._relativeIds.first];
-                ResolveLocation(locations, relativeLocationA);
-
-                Location& relativeLocationB = locations[locationToResolve._relativeIds.second];
-                ResolveLocation(locations, relativeLocationB);
-
-                locationToResolve._position = (relativeLocationA._position + relativeLocationB._position) / 2;
-                locationToResolve._type = LocationType::Fixed;
+                return true;
             }
+
+            if (implicatedIds.find(locationToResolve._id) != std::cend(implicatedIds))
+            {
+                return false;
+            }
+
+            implicatedIds.emplace(locationToResolve._id);
+            bool result = false;
+
+            for (const LocationRule& rule : locationToResolve._rules)
+            {
+                if (rule._type == LocationRuleType::Relative)
+                {
+                    Location& relativeLocation = locations[rule._relativeIds.first];
+                    if (!ResolveLocation(locations, relativeLocation, implicatedIds))
+                    {
+                        continue;
+                    }
+
+                    const core::Vector2<int> relativePosition = relativeLocation._position.value() + rule._offset;
+                    locationToResolve._position = std::make_optional<core::Vector2<int>>(relativePosition);
+
+                    result = true;
+                    break;
+                }
+                else if (rule._type == LocationRuleType::Between)
+                {
+                    Location& relativeLocationA = locations[rule._relativeIds.first];
+                    if (!ResolveLocation(locations, relativeLocationA, implicatedIds))
+                    {
+                        continue;
+                    }
+
+                    Location& relativeLocationB = locations[rule._relativeIds.second];
+                    if (!ResolveLocation(locations, relativeLocationB, implicatedIds))
+                    {
+                        continue;
+                    }
+
+                    const core::Vector2<int> middlePosition = (relativeLocationA._position.value() + relativeLocationB._position.value()) / 2;
+                    locationToResolve._position = std::make_optional<core::Vector2<int>>(middlePosition);
+
+                    result = true;
+                    break;
+                }
+            }
+
+            if (!result)
+            {
+                // Last ditch effort, try to resolve from other rules referencing this location
+                result = InverseResolveLocation(locations, locationToResolve, implicatedIds);
+            }
+
+            implicatedIds.erase(locationToResolve._id);
+            return result;
+        }
+
+        static bool InverseResolveLocation(std::unordered_map<size_t, Location>& locations, Location& locationToResolve, std::unordered_set<size_t>& implicatedIds)
+        {
+            for (auto it = std::begin(locations); it != std::end(locations); ++it)
+            {
+                Location& location = it->second;
+                for (const LocationRule& rule : location._rules)
+                {
+                    if (rule._type == LocationRuleType::Relative)
+                    {
+                        if (rule._relativeIds.first != locationToResolve._id)
+                        {
+                            continue;
+                        }
+
+                        if (!ResolveLocation(locations, location, implicatedIds))
+                        {
+                            continue;
+                        }
+
+                        const core::Vector2<int> relativePosition = location._position.value() - rule._offset;
+                        locationToResolve._position = std::make_optional<core::Vector2<int>>(relativePosition);
+                        return true;
+                    }
+                    else if (rule._type == LocationRuleType::Between)
+                    {
+                        if (rule._relativeIds.first != locationToResolve._id &&
+                            rule._relativeIds.second != locationToResolve._id)
+                        {
+                            continue;
+                        }
+
+                        if (!ResolveLocation(locations, location, implicatedIds))
+                        {
+                            continue;
+                        }
+
+                        const size_t otherLocationId = rule._relativeIds.first != locationToResolve._id ? rule._relativeIds.first : rule._relativeIds.second;
+                        Location& otherLocation = locations[rule._relativeIds.second];
+                        if (!ResolveLocation(locations, otherLocation, implicatedIds))
+                        {
+                            continue;
+                        }
+
+                        const core::Vector2<int> offsetFromMiddle = (location._position.value() - otherLocation._position.value());
+                        const core::Vector2<int> relativePosition = location._position.value() + offsetFromMiddle;
+                        locationToResolve._position = std::make_optional<core::Vector2<int>>(relativePosition);
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
     };
 }
